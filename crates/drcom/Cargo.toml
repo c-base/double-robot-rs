@@ -1,0 +1,9 @@
+[package]
+name = "drcom"
+description = "Wire codec for DRCom, the packet protocol spoken by the original Double robot"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true

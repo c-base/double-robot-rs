@@ -1,0 +1,17 @@
+[package]
+name = "double-cli"
+description = "Command-line tool for the original Double robot"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "double"
+path = "src/main.rs"
+
+[dependencies]
+drcom.workspace = true
+double-proto.workspace = true
+
+[lints]
+workspace = true

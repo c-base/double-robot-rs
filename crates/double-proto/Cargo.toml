@@ -1,0 +1,12 @@
+[package]
+name = "double-proto"
+description = "Typed Double robot messages on top of the DRCom codec"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+drcom.workspace = true
+
+[lints]
+workspace = true
