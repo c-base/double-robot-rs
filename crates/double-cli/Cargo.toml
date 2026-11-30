@@ -12,6 +12,10 @@ path = "src/main.rs"
 [dependencies]
 drcom.workspace = true
 double-proto.workspace = true
+double-session.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+double-bt-macos.workspace = true
 
 [lints]
 workspace = true

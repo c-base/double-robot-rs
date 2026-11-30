@@ -1,3 +1,6 @@
+#[cfg(target_os = "macos")]
+mod robot;
+
 use std::process::ExitCode;
 
 use double_proto::{Message, Request};
@@ -6,13 +9,19 @@ use drcom::Decoder;
 const USAGE: &str = "\
 usage:
   double encode status|version   print wire hex for a request
-  double decode <hex>...         decode wire hex captured from the link";
+  double decode <hex>...         decode wire hex captured from the link
+  double devices                 list paired Bluetooth devices (macOS)
+  double info [address]          connect and print version and status (macOS)";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("encode") => encode(&args[1..]),
         Some("decode") => decode(&args[1..]),
+        #[cfg(target_os = "macos")]
+        Some("devices") => robot::devices(),
+        #[cfg(target_os = "macos")]
+        Some("info") => robot::info(&args[1..]),
         _ => {
             eprintln!("{USAGE}");
             ExitCode::FAILURE

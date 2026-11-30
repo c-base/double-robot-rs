@@ -10,9 +10,11 @@ license = "MIT OR Apache-2.0"
 [workspace.dependencies]
 drcom = { path = "crates/drcom" }
 double-proto = { path = "crates/double-proto" }
+double-session = { path = "crates/double-session" }
+double-bt-macos = { path = "crates/double-bt-macos" }
 
 [workspace.lints.rust]
-unsafe_code = "forbid"
+unsafe_code = "deny"
 
 [workspace.lints.clippy]
 pedantic = { level = "warn", priority = -1 }
