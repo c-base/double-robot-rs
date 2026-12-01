@@ -35,19 +35,19 @@ Confirmed on hardware for the robot acking our request. Not yet tested is the ro
 
 ## Commands
 
-Command IDs come from the `mov w2, #imm` and `mov w4, #imm` right before each `sendCommand:withData:acknowledgement:` call in the arm64 slice. Only `0x1f`, `0x20`, `0x25` and `0x26` have been tried on hardware. Data payload formats for the rest are still unknown.
+Command IDs come from the `mov w2, #imm` and `mov w4, #imm` right before each `sendCommand:withData:acknowledgement:` call in the arm64 slice. Tried on hardware: `0x05`, `0x0c`, `0x0d`, `0x1f`, `0x20`, `0x25` and `0x26`.
 
 ### App to robot
 
 | Cmd | Ack | SDK method | Status |
 |---|---|---|---|
 | `0x01` | 2 | `-[DCBetty requestConstants]` | static only |
-| `0x05` | 1 | `-[DCBetty sendUserDrive:turn:]` | static only, payload decoded below |
+| `0x05` | 1 | `-[DCBetty sendUserDrive:turn:]` | confirmed, payload below |
 | `0x06` | 2 | `-[DCBetty startGraphData]` | static only |
 | `0x07` | 2 | `-[DCBetty stopGraphData]` | static only |
 | `0x0b` | 1 | `-[DCBetty sendPoleCommand:]` | static only, payload decoded below |
-| `0x0c` | 2 | `-[DCBetty deployKickstand]` | static only, no data |
-| `0x0d` | 2 | `-[DCBetty retractKickstand]` | static only, no data |
+| `0x0c` | 2 | `-[DCBetty deployKickstand]` | confirmed, no data |
+| `0x0d` | 2 | `-[DCBetty retractKickstand]` | confirmed, no data |
 | `0x1f` | 1 | `-[DCBetty requestStatusData]` | confirmed, robot replies `0x20` |
 | `0x25` | 2 | `-[DCBetty requestVersionData]` | confirmed, robot acks then replies `0x26` |
 | `0x28` | 2 | `-[DCBetty turnByDegrees:]`, `turnByDegrees:whileDriving:` | static only |
@@ -68,7 +68,7 @@ Two groups are dangerous and should stay off-limits until there's a reason to to
 
 ## Drive, `0x05`
 
-From `-[DCBetty sendUserDrive:turn:]`, `-[DRDouble drive:turn:]`, `-[DRDouble variableDrive:turn:]` and `-[DRDouble fireDriveTimer]`. Not yet tried on hardware.
+From `-[DCBetty sendUserDrive:turn:]`, `-[DRDouble drive:turn:]`, `-[DRDouble variableDrive:turn:]` and `-[DRDouble fireDriveTimer]`. Confirmed on hardware on 2026-12-01: after retracting the kickstands, the robot drove with this payload.
 
 The payload is two bytes, `[drive, turn]`, sent with ack type 1. Each byte is 1 to 254 with 127 as neutral. `sendUserDrive:turn:` clamps both to 1..=254 before sending.
 
@@ -88,7 +88,7 @@ The math is in `double`. Turn is negated, so turn +1.0 becomes byte 1 and -1.0 b
 3. Halves drive if `poleHeightPercent` is above 0.5.
 4. Sends `sendUserDrive:turn:`.
 
-Nothing in the drive path touches the kickstands. Apps call `retractKickstands` (`0x0d`) explicitly. On hardware, 0.4 s at drive 0.2 with the kickstands deployed (status byte 2 = 1) did nothing, so the robot probably ignores drive while parked.
+Nothing in the drive path touches the kickstands. Apps call `retractKickstands` (`0x0d`) explicitly. On hardware, 0.4 s at drive 0.2 with the kickstands deployed (status byte 2 = 1) did nothing. After `0x0d` the robot stood up and the same command drove it. The robot ignores drive while parked.
 
 So the SDK sends a drive packet five times a second, always, and a tick without an update sends stop. Whether the robot itself stops when packets stop is unknown. Treat it as a watchdog until proven otherwise, and always end with explicit stops.
 
