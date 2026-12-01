@@ -94,3 +94,17 @@ fn drive_packets_match_the_sdk_conversion() {
         (AckType::FireAndForget, 0x05)
     );
 }
+
+/// From the SDK's `lJTI31_2` jump table in `-[DCBetty processByte:]`.
+#[test]
+fn kickstand_raw_values_map_like_the_sdk() {
+    use double_proto::Kickstand::{Deployed, Deploying, Retracted, Retracting, Unknown};
+    let expected = [
+        Unknown, Deployed, Retracted, Retracted, Deploying, Deploying, Deploying, Retracting,
+        Retracting, Retracting, Retracting, Retracting, Unknown,
+    ];
+    for (raw, want) in expected.into_iter().enumerate() {
+        let raw = u8::try_from(raw).unwrap();
+        assert_eq!(double_proto::Kickstand::from_raw(raw), want, "raw {raw}");
+    }
+}

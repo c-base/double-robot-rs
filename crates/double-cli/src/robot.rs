@@ -73,8 +73,9 @@ fn kickstand_on_worker(motion: Motion, args: &[String]) -> Result<(), String> {
             .request_status(REPLY_TIMEOUT)
             .map_err(|e| e.to_string())?;
         println!(
-            "{:5.1}s kickstand={} raw={:?}",
+            "{:5.1}s kickstand={:?} ({}) raw={:?}",
             t0.elapsed().as_secs_f64(),
+            s.kickstand(),
             s.kickstand_raw,
             s.raw
         );

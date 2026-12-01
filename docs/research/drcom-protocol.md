@@ -79,7 +79,7 @@ drive_byte = clamp(127 + floor(drive * 127), 1, 254)
 turn_byte  = clamp(127 + floor(turn * -127), 1, 254)
 ```
 
-The math is in `double`. Turn is negated, so turn +1.0 becomes byte 1 and -1.0 becomes 254. Full forward is 254, full backward is 1.
+The math is in `double`. Turn is negated, so turn +1.0 becomes byte 1 and -1.0 becomes 254. Positive turn rotates the robot clockwise seen from above, confirmed on hardware. Full forward is 254, full backward is 1.
 
 `-[DRDouble init]` schedules `fireDriveTimer` every 0.2 seconds. Each tick it:
 
@@ -125,7 +125,17 @@ Field meanings come from the SDK's debug format string `"Battery: %d%%, Pole: %d
 
 Byte 8 flipped from 0 to 1 when the battery reached 100%, and `DCBetty` has a "fully charged" field at `0xb93` next to "charging" at `0xb92`. Both captures were on the charger.
 
-The SDK maps the raw kickstand byte through another jump table to its public enum (unknown, deployed, retracted, deploying, retracting). I haven't worked out that mapping yet. 1 is probably "deployed", since the robot was parked.
+The SDK maps the raw kickstand byte to its public enum through the `lJTI31_2` jump table in `processByte:`. Resolved, and matching hardware traces from 2026-12-01:
+
+| Raw | `DRKickstandState` | Seen on hardware |
+|---|---|---|
+| 0, 12+ | unknown | |
+| 1 | deployed | parked |
+| 2, 3 | retracted | 2 while standing |
+| 4, 5, 6 | deploying | 4, 5, 6 in order, about 6 s in total |
+| 7 to 11 | retracting | 9, then 10 for at least 5 s while balancing |
+
+The robot reports finer phases than the SDK exposes. What each sub-step means is unknown.
 
 ## Version reply, `0x26`
 

@@ -58,7 +58,9 @@ impl Request {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Motion {
     /// `drive` is -1.0 (backward) to 1.0 (forward). `turn` is -1.0 to 1.0,
-    /// with the same sign as the SDK's `drive:turn:`. Both 0.0 is stop.
+    /// positive clockwise seen from above, same as the SDK's `drive:turn:`.
+    /// Both 0.0 is stop. The robot ignores drive while the kickstands are
+    /// deployed.
     Drive {
         drive: f32,
         turn: f32,
@@ -121,13 +123,47 @@ fn axis_byte(v: f32) -> u8 {
 pub struct Status {
     pub battery_percent: u8,
     pub pole_percent: u8,
-    /// Not yet confirmed against the SDK's enum (0 unknown, 1 deployed,
-    /// 2 retracted, 3 deploying, 4 retracting). 1 was seen while parked.
+    /// Raw kickstand byte. [`Status::kickstand`] maps it to a state.
     pub kickstand_raw: u8,
     pub robot_charging: bool,
     pub ipad_charging: bool,
     /// The full payload, including the bytes we haven't decoded.
     pub raw: Vec<u8>,
+}
+
+impl Status {
+    #[must_use]
+    pub fn kickstand(&self) -> Kickstand {
+        Kickstand::from_raw(self.kickstand_raw)
+    }
+}
+
+/// Kickstand state, as the SDK's `DRKickstandState` sees it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Kickstand {
+    Unknown,
+    /// Parked on the kickstands.
+    Deployed,
+    /// Standing and balancing.
+    Retracted,
+    Deploying,
+    Retracting,
+}
+
+impl Kickstand {
+    /// The robot reports finer-grained phases than the SDK exposes: 2 and 3
+    /// are retracted, 4 to 6 deploying, 7 to 11 retracting. From the
+    /// `lJTI31_2` jump table in `-[DCBetty processByte:]`.
+    #[must_use]
+    pub fn from_raw(raw: u8) -> Self {
+        match raw {
+            1 => Self::Deployed,
+            2..=3 => Self::Retracted,
+            4..=6 => Self::Deploying,
+            7..=11 => Self::Retracting,
+            _ => Self::Unknown,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
