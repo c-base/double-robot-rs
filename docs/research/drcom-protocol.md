@@ -80,16 +80,20 @@ The parser dispatches on `cmd - 2` through a jump table with 61 entries, so the 
 
 ## Status reply, `0x20`
 
-Field meanings come from the SDK's debug format string `"Battery: %d%%, Pole: %d%%, Kickstand: %d, isChargingRobot: %d, isChargingiPad: %d"`, which reads data bytes 0 to 4 in order. The SDK also reads byte 8 when the data is at least 9 bytes long. I haven't figured out what for.
+Field meanings come from the SDK's debug format string `"Battery: %d%%, Pole: %d%%, Kickstand: %d, isChargingRobot: %d, isChargingiPad: %d"`, which reads data bytes 0 to 4 in order. The SDK also reads byte 8 when the data is at least 9 bytes long.
 
-| Data byte | Field | Captured value |
-|---|---|---|
-| 0 | Robot battery, percent | `0x18` = 24% |
-| 1 | Pole height, percent | `0x00` = 0% |
-| 2 | Kickstand state | `0x01` |
-| 3 | Robot charging | `0x01` |
-| 4 | iPad charging | `0x01` |
-| 5 to 14 | unknown | `00 00 00 00 00 00 00 00 01 00` |
+| Data byte | Field | At 24% | At 100% |
+|---|---|---|---|
+| 0 | Robot battery, percent | `0x18` | `0x64` |
+| 1 | Pole height, percent | `0x00` | `0x00` |
+| 2 | Kickstand state | `0x01` | `0x01` |
+| 3 | Robot charging | `0x01` | `0x01` |
+| 4 | iPad charging | `0x01` | `0x01` |
+| 5 to 7 | unknown | `00 00 00` | `00 00 00` |
+| 8 | Probably fully charged | `0x00` | `0x01` |
+| 9 to 14 | unknown | `00 00 00 00 01 00` | `00 00 00 00 01 00` |
+
+Byte 8 flipped from 0 to 1 when the battery reached 100%, and `DCBetty` has a "fully charged" field at `0xb93` next to "charging" at `0xb92`. Both captures were on the charger.
 
 The SDK maps the raw kickstand byte through another jump table to its public enum (unknown, deployed, retracted, deploying, retracting). I haven't worked out that mapping yet. 1 is probably "deployed", since the robot was parked.
 
@@ -105,6 +109,15 @@ The SDK maps the raw kickstand byte through another jump table to its public enu
 The serial is certain since it matches the Bluetooth name. The order of the three version bytes is a guess based on the order of `hardwareVersion`, `firmwareVersion` and `bootloaderVersion` in `DCBetty`'s ivar layout.
 
 The SDK's last change was "Fixed travel data on firmware 25 and above". This robot is on 22, so travel data may use the older format.
+
+## Reduced mode
+
+On 2026-11-30 the robot was in a different mode, with its LED blinking white. Holding the power button put it back into the normal charging indication: orange while charging, green when full. In that mode the same requests, from both `rfcomm.swift` and the Rust client, got:
+
+- Version: hardware 4, firmware 0, bootloader 3, same serial.
+- Status: ack type 1 instead of 2, and 11 data bytes, all zero except the last: `00 00 00 00 00 00 00 00 00 00 01`.
+
+Firmware 0 with a valid bootloader version suggests the bootloader or a fallback was answering instead of the main firmware. Check that firmware reads 22 before sending anything that moves the robot.
 
 ## Captured exchange
 
