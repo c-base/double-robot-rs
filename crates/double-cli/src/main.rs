@@ -12,6 +12,8 @@ usage:
   double decode <hex>...         decode wire hex captured from the link
   double devices                 list paired Bluetooth devices (macOS)
   double info [address]          connect and print version and status (macOS)
+  double kickstand retract|deploy [address]
+                                 move the kickstands, print state (macOS). MOVES THE ROBOT
   double drive <drive> <turn> <seconds> [address]
                                  drive briefly, then stop (macOS). MOVES THE ROBOT";
 
@@ -26,6 +28,8 @@ fn main() -> ExitCode {
         Some("info") => robot::info(&args[1..]),
         #[cfg(target_os = "macos")]
         Some("drive") => robot::drive(&args[1..]),
+        #[cfg(target_os = "macos")]
+        Some("kickstand") => robot::kickstand(&args[1..]),
         _ => {
             eprintln!("{USAGE}");
             ExitCode::FAILURE

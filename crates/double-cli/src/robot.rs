@@ -43,6 +43,55 @@ fn info_on_worker(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+/// `double kickstand retract|deploy [address]`: send the command, then print
+/// the raw kickstand state every 500 ms for 6 s.
+pub fn kickstand(args: &[String]) -> ExitCode {
+    let (motion, rest) = match args {
+        [m, rest @ ..] if m == "retract" => (Motion::RetractKickstand, rest),
+        [m, rest @ ..] if m == "deploy" => (Motion::DeployKickstand, rest),
+        _ => {
+            eprintln!("usage: double kickstand retract|deploy [address]");
+            return ExitCode::FAILURE;
+        }
+    };
+    double_bt_macos::run(|| report(kickstand_on_worker(motion, rest)))
+}
+
+fn kickstand_on_worker(motion: Motion, args: &[String]) -> Result<(), String> {
+    let mut session = connect(args)?;
+    let version = session
+        .request_version(REPLY_TIMEOUT)
+        .map_err(|e| e.to_string())?;
+    if version.firmware == 0 {
+        return Err(format!(
+            "robot reports firmware 0, so the main firmware isn't running. {version:?}"
+        ));
+    }
+    let t0 = Instant::now();
+    let print_status = |session: &mut Session<RfcommLink>| -> Result<(), String> {
+        let s = session
+            .request_status(REPLY_TIMEOUT)
+            .map_err(|e| e.to_string())?;
+        println!(
+            "{:5.1}s kickstand={} raw={:?}",
+            t0.elapsed().as_secs_f64(),
+            s.kickstand_raw,
+            s.raw
+        );
+        Ok(())
+    };
+    print_status(&mut session)?;
+    eprintln!("sending {motion:?}");
+    session.send(motion.packet()).map_err(|e| e.to_string())?;
+    while t0.elapsed() < Duration::from_secs(6) {
+        session
+            .pump(Duration::from_millis(500))
+            .map_err(|e| e.to_string())?;
+        print_status(&mut session)?;
+    }
+    Ok(())
+}
+
 /// `double drive <drive> <turn> <seconds> [address]`: drive for a short time,
 /// then send stop.
 pub fn drive(args: &[String]) -> ExitCode {

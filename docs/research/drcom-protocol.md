@@ -46,8 +46,8 @@ Command IDs come from the `mov w2, #imm` and `mov w4, #imm` right before each `s
 | `0x06` | 2 | `-[DCBetty startGraphData]` | static only |
 | `0x07` | 2 | `-[DCBetty stopGraphData]` | static only |
 | `0x0b` | 1 | `-[DCBetty sendPoleCommand:]` | static only, payload decoded below |
-| `0x0c` | 2 | `-[DCBetty deployKickstand]` | static only |
-| `0x0d` | 2 | `-[DCBetty retractKickstand]` | static only |
+| `0x0c` | 2 | `-[DCBetty deployKickstand]` | static only, no data |
+| `0x0d` | 2 | `-[DCBetty retractKickstand]` | static only, no data |
 | `0x1f` | 1 | `-[DCBetty requestStatusData]` | confirmed, robot replies `0x20` |
 | `0x25` | 2 | `-[DCBetty requestVersionData]` | confirmed, robot acks then replies `0x26` |
 | `0x28` | 2 | `-[DCBetty turnByDegrees:]`, `turnByDegrees:whileDriving:` | static only |
@@ -87,6 +87,8 @@ The math is in `double`. Turn is negated, so turn +1.0 becomes byte 1 and -1.0 b
 2. Calls the delegate's `doubleDriveShouldUpdate:`, where the app calls `drive:turn:` again if it still wants to move.
 3. Halves drive if `poleHeightPercent` is above 0.5.
 4. Sends `sendUserDrive:turn:`.
+
+Nothing in the drive path touches the kickstands. Apps call `retractKickstands` (`0x0d`) explicitly. On hardware, 0.4 s at drive 0.2 with the kickstands deployed (status byte 2 = 1) did nothing, so the robot probably ignores drive while parked.
 
 So the SDK sends a drive packet five times a second, always, and a tick without an update sends stop. Whether the robot itself stops when packets stop is unknown. Treat it as a watchdog until proven otherwise, and always end with explicit stops.
 

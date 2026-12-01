@@ -66,6 +66,11 @@ pub enum Motion {
     PoleUp,
     PoleDown,
     PoleStop,
+    /// Lifts the kickstands. The robot stands up and starts balancing. The
+    /// SDK never does this on its own; drive packets alone don't retract.
+    RetractKickstand,
+    /// Lowers the kickstands so the robot parks.
+    DeployKickstand,
 }
 
 /// Neutral drive and turn byte.
@@ -89,6 +94,12 @@ impl Motion {
             Self::PoleUp => Packet::new(AckType::Request, command::POLE_UP, vec![]),
             Self::PoleDown => Packet::new(AckType::Request, command::POLE_DOWN, vec![]),
             Self::PoleStop => Packet::new(AckType::Request, command::POLE_STOP, vec![]),
+            Self::RetractKickstand => {
+                Packet::new(AckType::Request, command::RETRACT_KICKSTAND, vec![])
+            }
+            Self::DeployKickstand => {
+                Packet::new(AckType::Request, command::DEPLOY_KICKSTAND, vec![])
+            }
         }
     }
 }
@@ -110,7 +121,8 @@ fn axis_byte(v: f32) -> u8 {
 pub struct Status {
     pub battery_percent: u8,
     pub pole_percent: u8,
-    /// Not yet mapped to the SDK's kickstand enum. 1 was seen while parked.
+    /// Not yet confirmed against the SDK's enum (0 unknown, 1 deployed,
+    /// 2 retracted, 3 deploying, 4 retracting). 1 was seen while parked.
     pub kickstand_raw: u8,
     pub robot_charging: bool,
     pub ipad_charging: bool,
