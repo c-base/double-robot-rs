@@ -9,11 +9,11 @@ use double_bt_macos::{DRCOM_CHANNEL, RfcommLink, paired_devices};
 use double_proto::Motion;
 use double_session::Session;
 
-const REPLY_TIMEOUT: Duration = Duration::from_secs(3);
+pub const REPLY_TIMEOUT: Duration = Duration::from_secs(3);
 /// The SDK's drive timer interval, from `-[DRDouble init]`.
-const DRIVE_TICK: Duration = Duration::from_millis(200);
+pub const DRIVE_TICK: Duration = Duration::from_millis(200);
 /// How long to keep sending stop after a drive.
-const STOP_FOR: Duration = Duration::from_secs(1);
+pub const STOP_FOR: Duration = Duration::from_secs(1);
 /// Limits for `double drive` while the protocol is new to us.
 const MAX_AXIS: f32 = 0.5;
 const MAX_DRIVE_SECS: f64 = 2.0;
@@ -171,7 +171,7 @@ fn drive_on_worker(
 
 /// Sends `motion` every [`DRIVE_TICK`] for `duration`, handling replies in
 /// between. Returns early when `interrupted` is set.
-fn drive_for(
+pub fn drive_for(
     session: &mut Session<RfcommLink>,
     motion: Motion,
     duration: Duration,
@@ -187,7 +187,7 @@ fn drive_for(
     Ok(())
 }
 
-fn connect(args: &[String]) -> Result<Session<RfcommLink>, String> {
+pub fn connect(args: &[String]) -> Result<Session<RfcommLink>, String> {
     let address = resolve_address(args).ok_or(
         "no robot address: pass one, set DOUBLE_ADDRESS, or pair a device named \"Double ...\"",
     )?;
@@ -200,7 +200,7 @@ fn connect(args: &[String]) -> Result<Session<RfcommLink>, String> {
     Ok(Session::new(link))
 }
 
-fn report(result: Result<(), String>) -> ExitCode {
+pub fn report(result: Result<(), String>) -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {

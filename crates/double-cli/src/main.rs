@@ -1,5 +1,7 @@
 #[cfg(target_os = "macos")]
 mod robot;
+#[cfg(target_os = "macos")]
+mod teleop;
 
 use std::process::ExitCode;
 
@@ -15,7 +17,8 @@ usage:
   double kickstand retract|deploy [address]
                                  move the kickstands, print state (macOS). MOVES THE ROBOT
   double drive <drive> <turn> <seconds> [address]
-                                 drive briefly, then stop (macOS). MOVES THE ROBOT";
+                                 drive briefly, then stop (macOS). MOVES THE ROBOT
+  double teleop [address]        drive from the keyboard (macOS). MOVES THE ROBOT";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -30,6 +33,8 @@ fn main() -> ExitCode {
         Some("drive") => robot::drive(&args[1..]),
         #[cfg(target_os = "macos")]
         Some("kickstand") => robot::kickstand(&args[1..]),
+        #[cfg(target_os = "macos")]
+        Some("teleop") => teleop::teleop(&args[1..]),
         _ => {
             eprintln!("{USAGE}");
             ExitCode::FAILURE
