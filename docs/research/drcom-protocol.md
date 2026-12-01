@@ -42,18 +42,18 @@ Command IDs come from the `mov w2, #imm` and `mov w4, #imm` right before each `s
 | Cmd | Ack | SDK method | Status |
 |---|---|---|---|
 | `0x01` | 2 | `-[DCBetty requestConstants]` | static only |
-| `0x05` | 1 | `-[DCBetty sendUserDrive:turn:]` | static only, payload unknown |
+| `0x05` | 1 | `-[DCBetty sendUserDrive:turn:]` | static only, payload decoded below |
 | `0x06` | 2 | `-[DCBetty startGraphData]` | static only |
 | `0x07` | 2 | `-[DCBetty stopGraphData]` | static only |
-| `0x0b` | 1 | `-[DCBetty sendPoleCommand:]` | static only, payload unknown |
+| `0x0b` | 1 | `-[DCBetty sendPoleCommand:]` | static only, payload decoded below |
 | `0x0c` | 2 | `-[DCBetty deployKickstand]` | static only |
 | `0x0d` | 2 | `-[DCBetty retractKickstand]` | static only |
 | `0x1f` | 1 | `-[DCBetty requestStatusData]` | confirmed, robot replies `0x20` |
 | `0x25` | 2 | `-[DCBetty requestVersionData]` | confirmed, robot acks then replies `0x26` |
 | `0x28` | 2 | `-[DCBetty turnByDegrees:]`, `turnByDegrees:whileDriving:` | static only |
-| `0x29` | 2 | `-[DRDouble poleUp]` | static only |
-| `0x2a` | 2 | `-[DRDouble poleDown]` | static only |
-| `0x2b` | 2 | `-[DRDouble poleStop]` | static only |
+| `0x29` | 2 | `-[DRDouble poleUp]` | static only, no data |
+| `0x2a` | 2 | `-[DRDouble poleDown]` | static only, no data |
+| `0x2b` | 2 | `-[DRDouble poleStop]` | static only, no data |
 | `0x33`, `0x3a`, `0x37` | ?, ?, 2 | `-[DRDouble headPowerOn]` sends all three | static only |
 | `0x34`, `0x3b`, `0x38` | ?, ?, 2 | `-[DRDouble headPowerOff]` sends all three | static only |
 | `0x3c` | 2 | `-[DRDouble startTravelData]` | static only |
@@ -66,7 +66,35 @@ Two groups are dangerous and should stay off-limits until there's a reason to to
 - Constants. `sendConstants:length:` and `sendConstantsAngle:...` write the balance controller's tuning values (angle, angle velocity, wheel, wheel velocity, integral, calibration, boosts). The Double balances on two wheels. Bad values could drop it on the floor.
 - Bootloader. `0x13`, `0x15`, `0x17`, `0x19` and `0x1b` come from `loadHexData:...`, `sendBootloaderPing`, `bootloaderDidLaunch` and `bootloaderSendNextData`. These reflash the controller firmware.
 
-`DRDouble` runs a drive timer (`fireDriveTimer`) that asks the app delegate for the current drive values and sends `sendUserDrive:turn:` every tick. That suggests the robot expects a steady stream of drive packets and stops if they stop. Treat it as a watchdog until proven otherwise.
+## Drive, `0x05`
+
+From `-[DCBetty sendUserDrive:turn:]`, `-[DRDouble drive:turn:]`, `-[DRDouble variableDrive:turn:]` and `-[DRDouble fireDriveTimer]`. Not yet tried on hardware.
+
+The payload is two bytes, `[drive, turn]`, sent with ack type 1. Each byte is 1 to 254 with 127 as neutral. `sendUserDrive:turn:` clamps both to 1..=254 before sending.
+
+The public API only stores floats: `drive:turn:` sets drive to 1.0, -1.0 or 0 for forward, backward and stop, and clamps turn to -1.0..1.0. `variableDrive:turn:` clamps both. The conversion happens in `fireDriveTimer`:
+
+```text
+drive_byte = clamp(127 + floor(drive * 127), 1, 254)
+turn_byte  = clamp(127 + floor(turn * -127), 1, 254)
+```
+
+The math is in `double`. Turn is negated, so turn +1.0 becomes byte 1 and -1.0 becomes 254. Full forward is 254, full backward is 1.
+
+`-[DRDouble init]` schedules `fireDriveTimer` every 0.2 seconds. Each tick it:
+
+1. Resets drive and turn to 0.
+2. Calls the delegate's `doubleDriveShouldUpdate:`, where the app calls `drive:turn:` again if it still wants to move.
+3. Halves drive if `poleHeightPercent` is above 0.5.
+4. Sends `sendUserDrive:turn:`.
+
+So the SDK sends a drive packet five times a second, always, and a tick without an update sends stop. Whether the robot itself stops when packets stop is unknown. Treat it as a watchdog until proven otherwise, and always end with explicit stops.
+
+## Pole, `0x0b` and `0x29` to `0x2b`
+
+`poleUp`, `poleDown` and `poleStop` send `0x29`, `0x2a` and `0x2b` with ack type 2 and no data.
+
+`-[DCBetty movePoleWithValue:]` takes an integer, computes `speed = clamp(value / 200.0, -1, 1)`, then `127 + floor(speed * 127)`, and passes it to `setPoleSpeed:` and `sendPoleCommand:`. That sends one byte, clamped to 1..=254, as `0x0b` with ack type 1.
 
 ### Robot to app
 

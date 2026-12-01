@@ -16,6 +16,7 @@ double-session.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 double-bt-macos.workspace = true
+ctrlc = "3.5.3"
 
 [lints]
 workspace = true

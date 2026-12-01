@@ -1,12 +1,22 @@
 //! Commands that talk to a real robot over Bluetooth.
 
 use std::process::ExitCode;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use double_bt_macos::{DRCOM_CHANNEL, RfcommLink, paired_devices};
+use double_proto::Motion;
 use double_session::Session;
 
 const REPLY_TIMEOUT: Duration = Duration::from_secs(3);
+/// The SDK's drive timer interval, from `-[DRDouble init]`.
+const DRIVE_TICK: Duration = Duration::from_millis(200);
+/// How long to keep sending stop after a drive.
+const STOP_FOR: Duration = Duration::from_secs(1);
+/// Limits for `double drive` while the protocol is new to us.
+const MAX_AXIS: f32 = 0.5;
+const MAX_DRIVE_SECS: f64 = 2.0;
 
 pub fn devices() -> ExitCode {
     for device in paired_devices() {
@@ -17,35 +27,130 @@ pub fn devices() -> ExitCode {
 
 /// `double info [address]`: connect, then request version and status.
 pub fn info(args: &[String]) -> ExitCode {
-    double_bt_macos::run(|| info_on_worker(args))
+    double_bt_macos::run(|| report(info_on_worker(args)))
 }
 
-fn info_on_worker(args: &[String]) -> ExitCode {
-    let Some(address) = resolve_address(args) else {
+fn info_on_worker(args: &[String]) -> Result<(), String> {
+    let mut session = connect(args)?;
+    let version = session
+        .request_version(REPLY_TIMEOUT)
+        .map_err(|e| e.to_string())?;
+    println!("{version:?}");
+    let status = session
+        .request_status(REPLY_TIMEOUT)
+        .map_err(|e| e.to_string())?;
+    println!("{status:?}");
+    Ok(())
+}
+
+/// `double drive <drive> <turn> <seconds> [address]`: drive for a short time,
+/// then send stop.
+pub fn drive(args: &[String]) -> ExitCode {
+    let Some((drive, turn, secs, rest)) = parse_drive_args(args) else {
         eprintln!(
-            "no robot address: pass one, set DOUBLE_ADDRESS, or pair a device named \"Double ...\""
+            "usage: double drive <drive> <turn> <seconds> [address]\n\
+             drive and turn are -{MAX_AXIS} to {MAX_AXIS}, seconds at most {MAX_DRIVE_SECS}"
         );
         return ExitCode::FAILURE;
     };
 
+    let interrupted = Arc::new(AtomicBool::new(false));
+    let flag = Arc::clone(&interrupted);
+    if let Err(e) = ctrlc::set_handler(move || flag.store(true, Ordering::SeqCst)) {
+        eprintln!("can't install Ctrl-C handler: {e}");
+        return ExitCode::FAILURE;
+    }
+
+    double_bt_macos::run(|| report(drive_on_worker(drive, turn, secs, rest, &interrupted)))
+}
+
+fn parse_drive_args(args: &[String]) -> Option<(f32, f32, f64, &[String])> {
+    let [drive, turn, secs, rest @ ..] = args else {
+        return None;
+    };
+    let drive: f32 = drive.parse().ok()?;
+    let turn: f32 = turn.parse().ok()?;
+    let secs: f64 = secs.parse().ok()?;
+    let in_range = |v: f32| v.abs() <= MAX_AXIS;
+    (in_range(drive) && in_range(turn) && secs > 0.0 && secs <= MAX_DRIVE_SECS)
+        .then_some((drive, turn, secs, rest))
+}
+
+fn drive_on_worker(
+    mut drive: f32,
+    turn: f32,
+    secs: f64,
+    args: &[String],
+    interrupted: &AtomicBool,
+) -> Result<(), String> {
+    let mut session = connect(args)?;
+
+    let version = session
+        .request_version(REPLY_TIMEOUT)
+        .map_err(|e| e.to_string())?;
+    if version.firmware == 0 {
+        return Err(format!(
+            "robot reports firmware 0, so the main firmware isn't running. Not driving. {version:?}"
+        ));
+    }
+    let status = session
+        .request_status(REPLY_TIMEOUT)
+        .map_err(|e| e.to_string())?;
+    eprintln!("{status:?}");
+    if status.pole_percent > 50 {
+        // Same as the SDK: half speed with the pole raised.
+        drive *= 0.5;
+    }
+
+    eprintln!("driving drive={drive} turn={turn} for {secs}s");
+    let drive_result = drive_for(
+        &mut session,
+        Motion::Drive { drive, turn },
+        Duration::from_secs_f64(secs),
+        interrupted,
+    );
+    eprintln!("stopping");
+    let stop_result = drive_for(
+        &mut session,
+        Motion::STOP,
+        STOP_FOR,
+        &AtomicBool::new(false),
+    );
+    drive_result.and(stop_result).map_err(|e| e.to_string())
+}
+
+/// Sends `motion` every [`DRIVE_TICK`] for `duration`, handling replies in
+/// between. Returns early when `interrupted` is set.
+fn drive_for(
+    session: &mut Session<RfcommLink>,
+    motion: Motion,
+    duration: Duration,
+    interrupted: &AtomicBool,
+) -> Result<(), double_session::Error> {
+    let end = Instant::now() + duration;
+    let mut next_tick = Instant::now();
+    while Instant::now() < end && !interrupted.load(Ordering::SeqCst) {
+        session.send(motion.packet())?;
+        next_tick += DRIVE_TICK;
+        session.pump(next_tick.saturating_duration_since(Instant::now()))?;
+    }
+    Ok(())
+}
+
+fn connect(args: &[String]) -> Result<Session<RfcommLink>, String> {
+    let address = resolve_address(args).ok_or(
+        "no robot address: pass one, set DOUBLE_ADDRESS, or pair a device named \"Double ...\"",
+    )?;
     let t0 = Instant::now();
     eprintln!("connecting to {address} on RFCOMM channel {DRCOM_CHANNEL}...");
-    let mut link = match RfcommLink::open(&address, DRCOM_CHANNEL) {
-        Ok(link) => link,
-        Err(e) => {
-            eprintln!("open failed: {e}");
-            return ExitCode::FAILURE;
-        }
-    };
+    let mut link =
+        RfcommLink::open(&address, DRCOM_CHANNEL).map_err(|e| format!("open failed: {e}"))?;
     link.set_read_timeout(Some(Duration::from_millis(50)));
     eprintln!("connected in {:.1}s", t0.elapsed().as_secs_f64());
+    Ok(Session::new(link))
+}
 
-    let mut session = Session::new(link);
-    let result = session
-        .request_version(REPLY_TIMEOUT)
-        .map(|v| println!("{v:?}"))
-        .and_then(|()| session.request_status(REPLY_TIMEOUT))
-        .map(|s| println!("{s:?}"));
+fn report(result: Result<(), String>) -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {

@@ -157,6 +157,24 @@ impl<L: Read + Write> Session<L> {
         })
     }
 
+    /// Handles incoming packets (acks, retries) for `duration`, dropping any
+    /// messages. Use between drive ticks.
+    ///
+    /// # Errors
+    ///
+    /// Link errors, a closed link, or a type 2 packet the robot never acked.
+    pub fn pump(&mut self, duration: Duration) -> Result<(), Error> {
+        let deadline = Instant::now() + duration;
+        loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            match self.recv(left) {
+                Ok(_) | Err(Error::Decode(_) | Error::Parse(_)) => {}
+                Err(Error::Timeout) => return Ok(()),
+                Err(e) => return Err(e),
+            }
+        }
+    }
+
     /// Receives until `pick` accepts a message, dropping everything else.
     fn wait_for<T>(
         &mut self,

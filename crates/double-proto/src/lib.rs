@@ -50,6 +50,62 @@ impl Request {
     }
 }
 
+/// Commands that move the robot.
+///
+/// The SDK sends [`Motion::Drive`] every 200 ms and resets to stop before each
+/// tick, so the robot likely expects a steady stream. Keep sending it while
+/// moving, then send a stop.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Motion {
+    /// `drive` is -1.0 (backward) to 1.0 (forward). `turn` is -1.0 to 1.0,
+    /// with the same sign as the SDK's `drive:turn:`. Both 0.0 is stop.
+    Drive {
+        drive: f32,
+        turn: f32,
+    },
+    PoleUp,
+    PoleDown,
+    PoleStop,
+}
+
+/// Neutral drive and turn byte.
+pub const AXIS_CENTER: u8 = 127;
+
+impl Motion {
+    pub const STOP: Self = Self::Drive {
+        drive: 0.0,
+        turn: 0.0,
+    };
+
+    #[must_use]
+    pub fn packet(self) -> Packet {
+        match self {
+            // From -[DRDouble fireDriveTimer]: turn is negated before conversion.
+            Self::Drive { drive, turn } => Packet::new(
+                AckType::FireAndForget,
+                command::USER_DRIVE,
+                vec![axis_byte(drive), axis_byte(-turn)],
+            ),
+            Self::PoleUp => Packet::new(AckType::Request, command::POLE_UP, vec![]),
+            Self::PoleDown => Packet::new(AckType::Request, command::POLE_DOWN, vec![]),
+            Self::PoleStop => Packet::new(AckType::Request, command::POLE_STOP, vec![]),
+        }
+    }
+}
+
+/// `127 + floor(v * 127)`, clamped to 1..=254, computed in f64 like the SDK.
+/// NaN counts as 0.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "clamped to 1..=254 first"
+)]
+fn axis_byte(v: f32) -> u8 {
+    let v = if v.is_nan() { 0.0 } else { f64::from(v) };
+    let center = f64::from(AXIS_CENTER);
+    (center + (v * center).floor()).clamp(1.0, 254.0) as u8
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Status {
     pub battery_percent: u8,

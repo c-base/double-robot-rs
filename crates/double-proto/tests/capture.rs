@@ -1,6 +1,6 @@
 //! Replies captured from the robot, see `docs/research/drcom-protocol.md`.
 
-use double_proto::{Message, Request, Status, Version};
+use double_proto::{Message, Motion, Request, Status, Version};
 use drcom::{AckType, Packet};
 
 #[test]
@@ -67,5 +67,30 @@ fn requests_encode_like_the_hardware_tests() {
         [
             0x00, 0x00, 0x01, 0x00, 0x01, 0x06, 0x01, 0x02, 0x01, 0x25, 0x01, 0x2d
         ]
+    );
+}
+
+/// Expected bytes worked by hand from `-[DRDouble fireDriveTimer]`:
+/// drive byte = 127 + floor(drive * 127), turn byte = 127 + floor(turn * -127),
+/// both clamped to 1..=254.
+#[test]
+fn drive_packets_match_the_sdk_conversion() {
+    let data = |drive, turn| Motion::Drive { drive, turn }.packet().data;
+    assert_eq!(data(0.0, 0.0), [127, 127]);
+    assert_eq!(data(1.0, 0.0), [254, 127]);
+    assert_eq!(data(-1.0, 0.0), [1, 127]);
+    assert_eq!(data(0.0, 1.0), [127, 1]);
+    assert_eq!(data(0.0, -1.0), [127, 254]);
+    assert_eq!(data(0.5, 0.5), [190, 63]);
+    assert_eq!(data(5.0, f32::NAN), [254, 127]);
+
+    let packet = Motion::Drive {
+        drive: 0.0,
+        turn: 0.0,
+    }
+    .packet();
+    assert_eq!(
+        (packet.ack_type, packet.command),
+        (AckType::FireAndForget, 0x05)
     );
 }

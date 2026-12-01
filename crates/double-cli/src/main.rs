@@ -11,7 +11,9 @@ usage:
   double encode status|version   print wire hex for a request
   double decode <hex>...         decode wire hex captured from the link
   double devices                 list paired Bluetooth devices (macOS)
-  double info [address]          connect and print version and status (macOS)";
+  double info [address]          connect and print version and status (macOS)
+  double drive <drive> <turn> <seconds> [address]
+                                 drive briefly, then stop (macOS). MOVES THE ROBOT";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -22,6 +24,8 @@ fn main() -> ExitCode {
         Some("devices") => robot::devices(),
         #[cfg(target_os = "macos")]
         Some("info") => robot::info(&args[1..]),
+        #[cfg(target_os = "macos")]
+        Some("drive") => robot::drive(&args[1..]),
         _ => {
             eprintln!("{USAGE}");
             ExitCode::FAILURE
